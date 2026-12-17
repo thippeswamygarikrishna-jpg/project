@@ -1,0 +1,393 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="An animated to-do list dashboard">
+    <title>My To-Do List</title>
+    <link rel="stylesheet" href="{% static 'myapp/css/task_list.css' %}">
+</head>
+<body>
+    <div class="background-orb orb-one"></div>
+    <div class="background-orb orb-two"></div>
+
+    <main class="app-shell">
+        <header class="hero">
+            <div>
+                <p class="eyebrow">Your daily space</p>
+                <h1>Turn plans into <span>progress.</span></h1>
+                <p class="subtitle">A fast, focused workspace for your priorities and daily wins.</p>
+            </div>
+            <div class="date-card">
+                <button id="date-card-button" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="calendar-panel">
+                    <span id="day-name"></span>
+                    <strong id="date-value"></strong>
+                    <small>Open calendar</small>
+                </button>
+
+                <div id="calendar-panel" class="calendar-panel" role="dialog" aria-label="Calendar" hidden>
+                    <div class="calendar-header">
+                        <button id="previous-month" type="button" aria-label="Previous month">‹</button>
+                        <div>
+                            <strong id="calendar-month"></strong>
+                            <span id="calendar-year"></span>
+                        </div>
+                        <button id="next-month" type="button" aria-label="Next month">›</button>
+                    </div>
+                    <div class="calendar-weekdays" aria-hidden="true">
+                        <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span>
+                        <span>Thu</span><span>Fri</span><span>Sat</span>
+                    </div>
+                    <div id="calendar-days" class="calendar-days" aria-label="Calendar dates"></div>
+                    <button id="today-button" class="today-button" type="button">Go to today</button>
+                </div>
+            </div>
+        </header>
+
+        {% if messages %}
+            <div class="messages" aria-live="polite">
+                {% for message in messages %}
+                    <p class="message {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <section class="stats" aria-label="Task summary">
+            <article>
+                <span class="stat-icon">✓</span>
+                <div><strong>{{ pending_count }}</strong><small>To do</small></div>
+            </article>
+            <article>
+                <span class="stat-icon completed-icon">😊</span>
+                <div><strong>{{ completed_count }}</strong><small>Completed</small></div>
+            </article>
+        </section>
+
+        <div class="dashboard-grid">
+        <section class="task-panel">
+            <div class="panel-heading">
+                <div>
+                    <p class="eyebrow">Plan your focus</p>
+                    <h2>Create a task</h2>
+                </div>
+                <span class="task-total">{{ tasks|length }} task{{ tasks|length|pluralize }}</span>
+            </div>
+
+            <form class="task-form" method="post" action="{% url 'create_task' %}">
+                {% csrf_token %}
+                <label for="task-title">Task title</label>
+                <div class="input-row">
+                    <input id="task-title" name="title" type="text" maxlength="100" placeholder="What needs to be done?" required>
+                    <button type="submit">Add task <span aria-hidden="true">＋</span></button>
+                </div>
+                <label for="task-description">Notes <span>(optional)</span></label>
+                <textarea id="task-description" name="description" rows="2" placeholder="Add a few helpful details..."></textarea>
+            </form>
+        </section>
+
+        <section class="task-list-section">
+            <div class="list-heading">
+                <h2>Your tasks</h2>
+                <p>{{ pending_count }} remaining</p>
+            </div>
+
+            <div class="task-tools">
+                <label class="search-field" for="task-search">
+                    <span aria-hidden="true">⌕</span>
+                    <input id="task-search" type="search" placeholder="Search tasks... (press /)">
+                </label>
+                <div class="filter-tabs" role="group" aria-label="Filter tasks">
+                    <button type="button" class="filter-button active" data-filter="all">All</button>
+                    <button type="button" class="filter-button" data-filter="pending">Pending</button>
+                    <button type="button" class="filter-button" data-filter="completed">Completed</button>
+                </div>
+                {% if completed_count %}
+                    <form method="post" action="{% url 'clear_completed' %}">
+                        {% csrf_token %}
+                        <button class="clear-button" type="submit">Clear completed</button>
+                    </form>
+                {% endif %}
+            </div>
+
+            {% if tasks %}
+                <div id="task-list" class="task-list">
+                    {% for task in tasks %}
+                        <article class="task-card {% if task.completed %}is-complete{% endif %}"
+                                 data-status="{% if task.completed %}completed{% else %}pending{% endif %}"
+                                 data-search="{{ task.task_name }} {{ task.description }}">
+                            <form method="post" action="{% url 'toggle_task' task.id %}">
+                                {% csrf_token %}
+                                <button class="check-button" type="submit" aria-label="{% if task.completed %}Mark {{ task.task_name }} incomplete{% else %}Mark {{ task.task_name }} complete{% endif %}">
+                                    {% if task.completed %}✓{% endif %}
+                                </button>
+                            </form>
+                            <div class="task-copy" role="button" tabindex="0"
+                                 aria-expanded="false"
+                                 aria-label="Open notes for {{ task.task_name }}">
+                                <h3 class="marquee-window">
+                                    <span class="marquee-content">{{ task.task_name }}</span>
+                                </h3>
+                                {% if task.description %}
+                                    <p class="task-note" hidden>
+                                        <span class="marquee-content">{{ task.description }}</span>
+                                    </p>
+                                {% endif %}
+                                <span class="task-chevron" aria-hidden="true">⌄</span>
+                            </div>
+                            <form method="post" action="{% url 'delete_task' task.id %}">
+                                {% csrf_token %}
+                                <button class="delete-button" type="submit" aria-label="Delete {{ task.task_name }}" title="Delete task">×</button>
+                            </form>
+                        </article>
+                    {% endfor %}
+                </div>
+                <div id="no-filter-results" class="empty-state" hidden>
+                    <div class="empty-icon">⌕</div>
+                    <h3>No matching tasks</h3>
+                    <p>Try another search or change the current filter.</p>
+                </div>
+            {% else %}
+                <div class="empty-state">
+                    <div class="empty-icon">✦</div>
+                    <h3>Your list is ready</h3>
+                    <p>Add your first task above and start building momentum.</p>
+                </div>
+            {% endif %}
+        </section>
+        </div>
+    </main>
+
+    <script>
+        const today = new Date();
+        const dateCardButton = document.getElementById("date-card-button");
+        const calendarPanel = document.getElementById("calendar-panel");
+        const calendarMonth = document.getElementById("calendar-month");
+        const calendarYear = document.getElementById("calendar-year");
+        const calendarDays = document.getElementById("calendar-days");
+        const dayName = document.getElementById("day-name");
+        const dateValue = document.getElementById("date-value");
+
+        let selectedDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+        let displayedMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+
+        function sameDate(first, second) {
+            return first.getFullYear() === second.getFullYear()
+                && first.getMonth() === second.getMonth()
+                && first.getDate() === second.getDate();
+        }
+
+        function updateDateCard() {
+            dayName.textContent = selectedDate.toLocaleDateString("en-US", { weekday: "long" });
+            dateValue.textContent = selectedDate.toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric"
+            });
+            dateCardButton.setAttribute(
+                "aria-label",
+                `Selected date: ${selectedDate.toLocaleDateString("en-US", {
+                    weekday: "long",
+                    month: "long",
+                    day: "numeric",
+                    year: "numeric"
+                })}`
+            );
+        }
+
+        function renderCalendar() {
+            const year = displayedMonth.getFullYear();
+            const month = displayedMonth.getMonth();
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const daysInPreviousMonth = new Date(year, month, 0).getDate();
+
+            calendarMonth.textContent = displayedMonth.toLocaleDateString("en-US", { month: "long" });
+            calendarYear.textContent = year;
+            calendarDays.replaceChildren();
+
+            for (let index = 0; index < 42; index += 1) {
+                let dayNumber;
+                let cellMonth = month;
+                let cellYear = year;
+
+                if (index < firstDay) {
+                    dayNumber = daysInPreviousMonth - firstDay + index + 1;
+                    cellMonth -= 1;
+                } else if (index >= firstDay + daysInMonth) {
+                    dayNumber = index - firstDay - daysInMonth + 1;
+                    cellMonth += 1;
+                } else {
+                    dayNumber = index - firstDay + 1;
+                }
+
+                const cellDate = new Date(cellYear, cellMonth, dayNumber);
+                const dayButton = document.createElement("button");
+                dayButton.type = "button";
+                dayButton.textContent = dayNumber;
+                dayButton.className = "calendar-day";
+                dayButton.setAttribute(
+                    "aria-label",
+                    cellDate.toLocaleDateString("en-US", {
+                        weekday: "long",
+                        month: "long",
+                        day: "numeric",
+                        year: "numeric"
+                    })
+                );
+
+                if (cellDate.getMonth() !== month) {
+                    dayButton.classList.add("outside-month");
+                }
+                if (sameDate(cellDate, today)) {
+                    dayButton.classList.add("today");
+                }
+                if (sameDate(cellDate, selectedDate)) {
+                    dayButton.classList.add("selected");
+                    dayButton.setAttribute("aria-pressed", "true");
+                } else {
+                    dayButton.setAttribute("aria-pressed", "false");
+                }
+
+                dayButton.addEventListener("click", () => {
+                    selectedDate = cellDate;
+                    displayedMonth = new Date(cellDate.getFullYear(), cellDate.getMonth(), 1);
+                    updateDateCard();
+                    renderCalendar();
+                    closeCalendar();
+                });
+                calendarDays.appendChild(dayButton);
+            }
+        }
+
+        function openCalendar() {
+            calendarPanel.hidden = false;
+            dateCardButton.setAttribute("aria-expanded", "true");
+            renderCalendar();
+            document.getElementById("today-button").focus();
+        }
+
+        function closeCalendar() {
+            calendarPanel.hidden = true;
+            dateCardButton.setAttribute("aria-expanded", "false");
+        }
+
+        dateCardButton.addEventListener("click", () => {
+            if (calendarPanel.hidden) {
+                openCalendar();
+            } else {
+                closeCalendar();
+            }
+        });
+
+        document.getElementById("previous-month").addEventListener("click", () => {
+            displayedMonth = new Date(
+                displayedMonth.getFullYear(),
+                displayedMonth.getMonth() - 1,
+                1
+            );
+            renderCalendar();
+        });
+
+        document.getElementById("next-month").addEventListener("click", () => {
+            displayedMonth = new Date(
+                displayedMonth.getFullYear(),
+                displayedMonth.getMonth() + 1,
+                1
+            );
+            renderCalendar();
+        });
+
+        document.getElementById("today-button").addEventListener("click", () => {
+            selectedDate = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            displayedMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+            updateDateCard();
+            renderCalendar();
+            closeCalendar();
+        });
+
+        document.addEventListener("click", (event) => {
+            if (!event.target.closest(".date-card")) {
+                closeCalendar();
+            }
+        });
+
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && !calendarPanel.hidden) {
+                closeCalendar();
+                dateCardButton.focus();
+            }
+        });
+
+        const searchInput = document.getElementById("task-search");
+        const filterButtons = document.querySelectorAll(".filter-button");
+        const taskCards = document.querySelectorAll(".task-card");
+        const noFilterResults = document.getElementById("no-filter-results");
+        let activeFilter = "all";
+
+        function toggleTaskNotes(taskCopy) {
+            const note = taskCopy.querySelector(".task-note");
+            if (!note) {
+                return;
+            }
+
+            const isOpen = taskCopy.getAttribute("aria-expanded") === "true";
+            taskCopy.setAttribute("aria-expanded", String(!isOpen));
+            note.hidden = isOpen;
+            taskCopy.closest(".task-card").classList.toggle("is-open", !isOpen);
+        }
+
+        document.querySelectorAll(".task-copy").forEach((taskCopy) => {
+            taskCopy.addEventListener("click", () => toggleTaskNotes(taskCopy));
+            taskCopy.addEventListener("keydown", (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    toggleTaskNotes(taskCopy);
+                }
+            });
+        });
+
+        function filterTasks() {
+            const query = searchInput.value.trim().toLowerCase();
+            let visibleCount = 0;
+
+            taskCards.forEach((card) => {
+                const matchesSearch = card.dataset.search.toLowerCase().includes(query);
+                const matchesFilter = activeFilter === "all"
+                    || card.dataset.status === activeFilter;
+                const visible = matchesSearch && matchesFilter;
+
+                card.hidden = !visible;
+                if (visible) {
+                    visibleCount += 1;
+                }
+            });
+
+            if (noFilterResults) {
+                noFilterResults.hidden = visibleCount > 0;
+            }
+        }
+
+        searchInput?.addEventListener("input", filterTasks);
+
+        filterButtons.forEach((button) => {
+            button.addEventListener("click", () => {
+                activeFilter = button.dataset.filter;
+                filterButtons.forEach((item) => item.classList.remove("active"));
+                button.classList.add("active");
+                filterTasks();
+            });
+        });
+
+        document.addEventListener("keydown", (event) => {
+            const isTyping = event.target.matches("input, textarea");
+            if (event.key === "/" && !isTyping) {
+                event.preventDefault();
+                searchInput?.focus();
+            }
+        });
+
+        updateDateCard();
+        renderCalendar();
+    </script>
+</body>
+</html>
